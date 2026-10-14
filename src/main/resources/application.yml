@@ -1,0 +1,76 @@
+spring:
+  application:
+    name: monitoring-backend
+
+  datasource:
+    url: jdbc:postgresql://localhost:5432/monitoring
+    username: monitoring
+    password: monitoring
+    driver-class-name: org.postgresql.Driver
+    hikari:
+      maximum-pool-size: 10
+      minimum-idle: 2
+
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+    properties:
+      hibernate:
+        format_sql: true
+        jdbc:
+          time_zone: UTC
+    show-sql: false
+
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+    baseline-on-migrate: true
+
+  jackson:
+    serialization:
+      write-dates-as-timestamps: false
+    time-zone: UTC
+
+server:
+  port: 8080
+  error:
+    include-message: always
+
+# JWT
+monitoring:
+  jwt:
+    secret: ${JWT_SECRET:ChangeThisSecretKeyToSomethingLongAndSecureAtLeast256BitsLongForHS256!!}
+    access-ttl-min: 20
+    refresh-ttl-days: 14
+  collector:
+    interval-ms: 30000
+    script-timeout-sec: 8
+    max-concurrent-scripts: 4
+  retention:
+    days: 30
+
+# SpringDoc / Swagger
+springdoc:
+  api-docs:
+    path: /v3/api-docs
+  swagger-ui:
+    path: /swagger-ui.html
+    tags-sorter: alpha
+    operations-sorter: alpha
+
+# Actuator
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      show-details: when_authorized
+
+logging:
+  level:
+    com.monitoring: INFO
+    org.springframework.security: WARN
+    org.hibernate.SQL: WARN
