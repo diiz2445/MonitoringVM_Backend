@@ -21,13 +21,15 @@ public class DashboardController {
     @GetMapping
     public Page<DashboardResponse> list(
             @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "20") int size) {
-        return dashboardService.list(PageRequest.of(page, size));
+            @RequestParam(defaultValue = "20") int size,
+            @AuthenticationPrincipal UserPrincipal principal) {
+        return dashboardService.list(PageRequest.of(page, size), principal);
     }
 
     @GetMapping("/{id}")
-    public DashboardDetailResponse get(@PathVariable Long id) {
-        return dashboardService.get(id);
+    public DashboardDetailResponse get(@PathVariable Long id,
+                                       @AuthenticationPrincipal UserPrincipal principal) {
+        return dashboardService.get(id, principal);
     }
 
     @PostMapping

@@ -4,6 +4,7 @@ import com.monitoring.audit.AuditService;
 import com.monitoring.common.ApiException;
 import com.monitoring.common.Role;
 import com.monitoring.dashboard.dto.*;
+import com.monitoring.role.PermissionChecker;
 import com.monitoring.security.UserPrincipal;
 import com.monitoring.user.User;
 import com.monitoring.user.UserRepository;
@@ -22,12 +23,15 @@ public class DashboardService {
     private final DashboardWidgetRepository widgetRepository;
     private final UserRepository userRepository;
     private final AuditService auditService;
+    private final PermissionChecker permissionChecker;
 
-    public Page<DashboardResponse> list(Pageable pageable) {
+    public Page<DashboardResponse> list(Pageable pageable, UserPrincipal principal) {
+        permissionChecker.requireRead(principal, "DASHBOARDS");
         return dashboardRepository.findAll(pageable).map(DashboardResponse::from);
     }
 
-    public DashboardDetailResponse get(Long id) {
+    public DashboardDetailResponse get(Long id, UserPrincipal principal) {
+        permissionChecker.requireRead(principal, "DASHBOARDS");
         Dashboard d = find(id);
         // force load widgets
         d.getWidgets().size();
@@ -36,6 +40,7 @@ public class DashboardService {
 
     @Transactional
     public DashboardResponse create(CreateDashboardRequest req, UserPrincipal principal, String ip) {
+        permissionChecker.requireCreate(principal, "DASHBOARDS");
         User owner = userRepository.findById(principal.getId()).orElseThrow();
         Dashboard d = Dashboard.builder()
                 .name(req.getName())
@@ -50,6 +55,7 @@ public class DashboardService {
 
     @Transactional
     public DashboardResponse update(Long id, UpdateDashboardRequest req, UserPrincipal principal, String ip) {
+        permissionChecker.requireUpdate(principal, "DASHBOARDS");
         Dashboard d = find(id);
         checkOwner(d, principal);
         if (req.getName() != null) d.setName(req.getName());
@@ -61,6 +67,7 @@ public class DashboardService {
 
     @Transactional
     public void delete(Long id, UserPrincipal principal, String ip) {
+        permissionChecker.requireDelete(principal, "DASHBOARDS");
         Dashboard d = find(id);
         if (d.isSystem()) {
             throw new ApiException("Cannot delete system dashboard", HttpStatus.CONFLICT);
@@ -72,6 +79,7 @@ public class DashboardService {
 
     @Transactional
     public WidgetResponse addWidget(Long dashboardId, CreateWidgetRequest req, UserPrincipal principal) {
+        permissionChecker.requireUpdate(principal, "DASHBOARDS");
         Dashboard d = find(dashboardId);
         checkOwner(d, principal);
         DashboardWidget w = DashboardWidget.builder()
@@ -91,6 +99,7 @@ public class DashboardService {
 
     @Transactional
     public WidgetResponse updateWidget(Long dashboardId, Long widgetId, UpdateWidgetRequest req, UserPrincipal principal) {
+        permissionChecker.requireUpdate(principal, "DASHBOARDS");
         Dashboard d = find(dashboardId);
         checkOwner(d, principal);
         DashboardWidget w = widgetRepository.findById(widgetId)
@@ -112,6 +121,7 @@ public class DashboardService {
 
     @Transactional
     public void deleteWidget(Long dashboardId, Long widgetId, UserPrincipal principal) {
+        permissionChecker.requireDelete(principal, "DASHBOARDS");
         Dashboard d = find(dashboardId);
         checkOwner(d, principal);
         DashboardWidget w = widgetRepository.findById(widgetId)

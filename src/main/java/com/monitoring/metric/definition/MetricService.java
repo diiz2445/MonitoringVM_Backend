@@ -3,17 +3,21 @@ package com.monitoring.metric.definition;
 import com.monitoring.audit.AuditService;
 import com.monitoring.common.ApiException;
 import com.monitoring.common.Role;
+import com.monitoring.encryption.MetricColumnEncryptionService;
 import com.monitoring.metric.collector.JsonPathExtractor;
 import com.monitoring.metric.collector.ScriptExecutor;
 import com.monitoring.metric.definition.dto.*;
 import com.monitoring.metric.storage.MetricValue;
 import com.monitoring.metric.storage.MetricValueRepository;
 import com.monitoring.metric.storage.dto.MetricValueResponse;
+import com.monitoring.role.PermissionChecker;
 import com.monitoring.security.UserPrincipal;
 import com.monitoring.user.User;
 import com.monitoring.user.UserRepository;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -25,6 +29,7 @@ import java.util.Map;
 
 @Service
 @RequiredArgsConstructor
+@Slf4j
 public class MetricService {
 
     private final MetricRepository metricRepository;
@@ -33,9 +38,12 @@ public class MetricService {
     private final ScriptExecutor scriptExecutor;
     private final JsonPathExtractor jsonPathExtractor;
     private final AuditService auditService;
+    private final PermissionChecker permissionChecker;
+    private final MetricColumnEncryptionService metricColumnEncryptionService;
 
     public Page<MetricResponse> list(Boolean isSystem, Boolean isActive, Boolean own,
                                      UserPrincipal principal, Pageable pageable) {
+        permissionChecker.requireRead(principal, "METRICS");
         if (Boolean.TRUE.equals(own)) {
             return metricRepository.findByCreatedById(principal.getId(), pageable).map(MetricResponse::from);
         }
@@ -51,12 +59,14 @@ public class MetricService {
         return metricRepository.findVisibleToUser(principal.getId(), pageable).map(MetricResponse::from);
     }
 
-    public MetricResponse get(Long id) {
+    public MetricResponse get(Long id, UserPrincipal principal) {
+        permissionChecker.requireRead(principal, "METRICS");
         return MetricResponse.from(find(id));
     }
 
     @Transactional
     public MetricResponse create(CreateMetricRequest req, UserPrincipal principal, String ip) {
+        permissionChecker.requireCreate(principal, "METRICS");
         if (metricRepository.existsByName(req.getName())) {
             throw new ApiException("Metric name already exists", HttpStatus.CONFLICT);
         }
@@ -74,11 +84,18 @@ public class MetricService {
                 .build();
         metric = metricRepository.save(metric);
         auditService.log(principal.getId(), "METRIC_CREATE", "METRIC", metric.getId(), null, ip);
+        // App-level encryption: encrypt the created_at timestamp
+        try {
+            metricColumnEncryptionService.encryptAndStore(metric.getId(), metric.getCreatedAt(), principal.getId(), ip);
+        } catch (Exception e) {
+            log.warn("Failed to encrypt created_at for metric {}: {}", metric.getId(), e.getMessage());
+        }
         return MetricResponse.from(metric);
     }
 
     @Transactional
     public MetricResponse update(Long id, UpdateMetricRequest req, UserPrincipal principal, String ip) {
+        permissionChecker.requireUpdate(principal, "METRICS");
         Metric metric = find(id);
         checkOwnership(metric, principal);
 
@@ -106,6 +123,7 @@ public class MetricService {
 
     @Transactional
     public void delete(Long id, UserPrincipal principal, String ip) {
+        permissionChecker.requireDelete(principal, "METRICS");
         Metric metric = find(id);
         if (metric.isSystem()) {
             throw new ApiException("Cannot delete system metric", HttpStatus.CONFLICT);
@@ -116,6 +134,7 @@ public class MetricService {
     }
 
     public ScriptTestResponse test(Long id, UserPrincipal principal) {
+        permissionChecker.requireRead(principal, "METRICS");
         Metric metric = find(id);
         checkOwnership(metric, principal);
 
@@ -145,9 +164,15 @@ public class MetricService {
         }
     }
 
-    public List<MetricValueResponse> getValues(Long metricId, Instant from, Instant to, int limit) {
+    public List<MetricValueResponse> getValues(Long metricId, Instant from, Instant to, int limit, UserPrincipal principal) {
+        permissionChecker.requireRead(principal, "METRICS");
         find(metricId); // ensure exists
-        return metricValueRepository.findValues(metricId, from, to, limit)
+        // Effective bounds: the repository query requires typed, non-null instants
+        // (null parameters in typed JPQL break PostgreSQL type inference).
+        Instant effectiveFrom = from != null ? from : Instant.EPOCH;
+        Instant effectiveTo = to != null ? to : Instant.parse("9999-12-31T23:59:59Z");
+        return metricValueRepository.findValues(metricId, effectiveFrom, effectiveTo,
+                        PageRequest.of(0, limit))
                 .stream().map(MetricValueResponse::from).toList();
     }
 

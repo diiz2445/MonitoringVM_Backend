@@ -2,12 +2,15 @@ package com.monitoring.user;
 
 import com.monitoring.common.Role;
 import com.monitoring.common.UserStatus;
+import com.monitoring.role.UserRole;
 import jakarta.persistence.*;
 import lombok.*;
+import org.hibernate.annotations.BatchSize;
 import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.UpdateTimestamp;
 
 import java.time.Instant;
+import java.util.List;
 
 @Entity
 @Table(name = "users")
@@ -42,4 +45,8 @@ public class User {
 
     @Column(name = "last_login_at")
     private Instant lastLoginAt;
+
+    @OneToMany(mappedBy = "user", fetch = FetchType.LAZY)
+    @BatchSize(size = 100)
+    private List<UserRole> userRoles;
 }

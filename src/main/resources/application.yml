@@ -27,6 +27,11 @@ spring:
     locations: classpath:db/migration
     baseline-on-migrate: true
 
+  servlet:
+    multipart:
+      max-file-size: 100MB
+      max-request-size: 100MB
+
   jackson:
     serialization:
       write-dates-as-timestamps: false
@@ -49,6 +54,12 @@ monitoring:
     max-concurrent-scripts: 4
   retention:
     days: 30
+  encryption:
+    # Master key to wrap per-type data keys (change in production / use env ENCRYPTION_MASTER_KEY)
+    master-key: ${ENCRYPTION_MASTER_KEY:DefaultMasterKeyChangeMeInProductionMustBeLong!!}
+  backup:
+    base-dir: ${BACKUP_BASE_DIR:./data/backups}
+    max-upload-mb: 100
 
 # SpringDoc / Swagger
 springdoc:

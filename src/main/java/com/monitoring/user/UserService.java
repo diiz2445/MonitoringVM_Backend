@@ -5,6 +5,10 @@ import com.monitoring.auth.RefreshTokenRepository;
 import com.monitoring.common.ApiException;
 import com.monitoring.common.Role;
 import com.monitoring.common.UserStatus;
+import com.monitoring.role.AppRole;
+import com.monitoring.role.AppRoleRepository;
+import com.monitoring.role.UserRole;
+import com.monitoring.role.UserRoleRepository;
 import com.monitoring.user.dto.*;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
@@ -14,6 +18,8 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.List;
+
 @Service
 @RequiredArgsConstructor
 public class UserService {
@@ -22,7 +28,10 @@ public class UserService {
     private final RefreshTokenRepository refreshTokenRepository;
     private final PasswordEncoder passwordEncoder;
     private final AuditService auditService;
+    private final AppRoleRepository appRoleRepository;
+    private final UserRoleRepository userRoleRepository;
 
+    @Transactional(readOnly = true)
     public Page<UserResponse> list(Role role, UserStatus status, Pageable pageable) {
         Page<User> page;
         if (role != null && status != null) {
@@ -34,11 +43,18 @@ public class UserService {
         } else {
             page = userRepository.findAll(pageable);
         }
+        // Force-initialize batched lazy collections inside the transaction
+        page.getContent().forEach(u -> {
+            if (u.getUserRoles() != null) u.getUserRoles().size();
+        });
         return page.map(UserResponse::from);
     }
 
+    @Transactional(readOnly = true)
     public UserResponse get(Long id) {
-        return UserResponse.from(find(id));
+        User user = find(id);
+        if (user.getUserRoles() != null) user.getUserRoles().size();
+        return UserResponse.from(user);
     }
 
     @Transactional
@@ -46,15 +62,28 @@ public class UserService {
         if (userRepository.existsByLogin(req.getLogin())) {
             throw new ApiException("Login already exists", HttpStatus.CONFLICT);
         }
+        Role userRole = req.getRole();
+        String roleName = userRole.name();
         User user = User.builder()
                 .login(req.getLogin())
                 .passwordHash(passwordEncoder.encode(req.getPassword()))
-                .role(req.getRole())
+                .role(userRole)
                 .status(UserStatus.ACTIVE)
                 .build();
         user = userRepository.save(user);
+
+        // Auto-assign default app role matching the legacy role field
+        final User savedUser = user;
+        UserResponse response = UserResponse.from(user);
+        appRoleRepository.findByName(roleName).ifPresent(role -> {
+            UserRole ur = UserRole.builder().user(savedUser).role(role).build();
+            userRoleRepository.save(ur);
+            response.setRoleIds(List.of(role.getId()));
+            response.setRoleNames(List.of(role.getName()));
+        });
+
         auditService.log(actorId, "USER_CREATE", "USER", user.getId(), null, ip);
-        return UserResponse.from(user);
+        return response;
     }
 
     @Transactional
@@ -77,6 +106,7 @@ public class UserService {
             }
         }
         user = userRepository.save(user);
+        if (user.getUserRoles() != null) user.getUserRoles().size();
         auditService.log(actorId, "USER_UPDATE", "USER", user.getId(), null, ip);
         return UserResponse.from(user);
     }

@@ -12,6 +12,7 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
@@ -43,8 +44,13 @@ public class AuthController {
     }
 
     @GetMapping("/me")
+    @Transactional(readOnly = true)
     public UserResponse me(@AuthenticationPrincipal UserPrincipal principal) {
         User user = userRepository.findById(principal.getId()).orElseThrow();
+        // Initialize lazy collections
+        if (user.getUserRoles() != null) {
+            user.getUserRoles().size();
+        }
         return UserResponse.from(user);
     }
 

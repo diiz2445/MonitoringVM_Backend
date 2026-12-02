@@ -1,7 +1,7 @@
 version: '3.8'
 services:
   postgres:
-    image: postgres:18-trixie
+    image: postgres:16-alpine
     container_name: monitoring-db
     environment:
       POSTGRES_DB: monitoring

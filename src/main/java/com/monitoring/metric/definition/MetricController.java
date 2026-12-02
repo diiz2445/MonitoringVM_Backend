@@ -35,8 +35,9 @@ public class MetricController {
     }
 
     @GetMapping("/{id}")
-    public MetricResponse get(@PathVariable Long id) {
-        return metricService.get(id);
+    public MetricResponse get(@PathVariable Long id,
+                              @AuthenticationPrincipal UserPrincipal principal) {
+        return metricService.get(id, principal);
     }
 
     @PostMapping
@@ -74,8 +75,9 @@ public class MetricController {
             @PathVariable Long id,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant from,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant to,
-            @RequestParam(defaultValue = "500") int limit) {
-        return metricService.getValues(id, from, to, Math.min(limit, 10000));
+            @RequestParam(defaultValue = "500") int limit,
+            @AuthenticationPrincipal UserPrincipal principal) {
+        return metricService.getValues(id, from, to, Math.min(limit, 10000), principal);
     }
 
     private String clientIp(HttpServletRequest request) {

@@ -41,7 +41,7 @@ public class SecurityConfig {
                         .requestMatchers("/swagger-ui/**", "/swagger-ui.html", "/v3/api-docs/**").permitAll()
                         .requestMatchers("/actuator/health", "/actuator/info").permitAll()
                         .requestMatchers("/h2-console/**").permitAll()
-                        .requestMatchers("/api/users/**", "/api/audit/**").hasRole("ADMIN")
+                        .requestMatchers("/api/users/**", "/api/audit/**", "/api/roles/**", "/api/encryption/**").hasRole("ADMIN")
                         .anyRequest().authenticated()
                 )
                 .headers(h -> h.frameOptions(f -> f.sameOrigin())) // for H2 console
